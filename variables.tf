@@ -1,0 +1,183 @@
+variable "api_managements" {
+  description = <<DESC
+API Management instances to create, keyed by instance name. The full azurerm_api_management
+surface, typed, with secure-and-cheap defaults: sku_name defaults to Developer_1 (the no-SLA
+development tier; every paid capability, none of the production cost), a system-assigned identity
+is on by default, tenant access (the direct management API) is off by default, and the security
+object's legacy protocol and cipher toggles all default off.
+
+Custom hostnames are managed through the custom_domain object (the standalone custom-domain
+resource, which updates domains without a full service update); the service-level
+hostname_configuration block is deliberately not exposed, so there is exactly one way to do it.
+
+sign_up, when enabled, requires its terms_of_service. delegation carries the portal sign-in and
+subscription delegation endpoints. additional_locations and zones only mean anything on Premium.
+DESC
+  type = map(object({
+    publisher_name  = string
+    publisher_email = string
+
+    sku_name = optional(string, "Developer_1")
+
+    notification_sender_email     = optional(string)
+    min_api_version               = optional(string)
+    client_certificate_enabled    = optional(bool)
+    gateway_disabled              = optional(bool, false)
+    public_ip_address_id          = optional(string)
+    public_network_access_enabled = optional(bool, true)
+    virtual_network_type          = optional(string, "None")
+    virtual_network_subnet_id     = optional(string)
+    zones                         = optional(list(string))
+    http2_enabled                 = optional(bool, false)
+    tenant_access_enabled         = optional(bool, false)
+    sign_in_enabled               = optional(bool)
+
+    identity = optional(object({
+      type         = optional(string, "SystemAssigned")
+      identity_ids = optional(list(string), [])
+    }), {})
+
+    security = optional(object({
+      backend_ssl30_enabled                               = optional(bool, false)
+      backend_tls10_enabled                               = optional(bool, false)
+      backend_tls11_enabled                               = optional(bool, false)
+      frontend_ssl30_enabled                              = optional(bool, false)
+      frontend_tls10_enabled                              = optional(bool, false)
+      frontend_tls11_enabled                              = optional(bool, false)
+      triple_des_ciphers_enabled                          = optional(bool, false)
+      tls_ecdhe_ecdsa_with_aes128_cbc_sha_ciphers_enabled = optional(bool, false)
+      tls_ecdhe_ecdsa_with_aes256_cbc_sha_ciphers_enabled = optional(bool, false)
+      tls_ecdhe_rsa_with_aes128_cbc_sha_ciphers_enabled   = optional(bool, false)
+      tls_ecdhe_rsa_with_aes256_cbc_sha_ciphers_enabled   = optional(bool, false)
+      tls_rsa_with_aes128_cbc_sha256_ciphers_enabled      = optional(bool, false)
+      tls_rsa_with_aes128_cbc_sha_ciphers_enabled         = optional(bool, false)
+      tls_rsa_with_aes128_gcm_sha256_ciphers_enabled      = optional(bool, false)
+      tls_rsa_with_aes256_gcm_sha384_ciphers_enabled      = optional(bool, false)
+      tls_rsa_with_aes256_cbc_sha256_ciphers_enabled      = optional(bool, false)
+      tls_rsa_with_aes256_cbc_sha_ciphers_enabled         = optional(bool, false)
+    }), {})
+
+    sign_up = optional(object({
+      enabled = bool
+      terms_of_service = object({
+        enabled          = bool
+        consent_required = bool
+        text             = optional(string)
+      })
+    }))
+
+    delegation = optional(object({
+      subscriptions_enabled     = optional(bool, false)
+      user_registration_enabled = optional(bool, false)
+      url                       = optional(string)
+      validation_key            = optional(string)
+    }))
+
+    certificates = optional(list(object({
+      encoded_certificate  = string
+      store_name           = string
+      certificate_password = optional(string)
+    })), [])
+
+    additional_locations = optional(list(object({
+      location                  = string
+      capacity                  = optional(number)
+      zones                     = optional(list(string))
+      public_ip_address_id      = optional(string)
+      gateway_disabled          = optional(bool)
+      virtual_network_subnet_id = optional(string)
+    })), [])
+
+    custom_domain = optional(object({
+      gateway = optional(list(object({
+        host_name                       = string
+        certificate                     = optional(string)
+        certificate_password            = optional(string)
+        key_vault_certificate_id        = optional(string)
+        negotiate_client_certificate    = optional(bool)
+        ssl_keyvault_identity_client_id = optional(string)
+        default_ssl_binding             = optional(bool)
+      })), [])
+      management = optional(list(object({
+        host_name                       = string
+        certificate                     = optional(string)
+        certificate_password            = optional(string)
+        key_vault_certificate_id        = optional(string)
+        negotiate_client_certificate    = optional(bool)
+        ssl_keyvault_identity_client_id = optional(string)
+      })), [])
+      portal = optional(list(object({
+        host_name                       = string
+        certificate                     = optional(string)
+        certificate_password            = optional(string)
+        key_vault_certificate_id        = optional(string)
+        negotiate_client_certificate    = optional(bool)
+        ssl_keyvault_identity_client_id = optional(string)
+      })), [])
+      developer_portal = optional(list(object({
+        host_name                       = string
+        certificate                     = optional(string)
+        certificate_password            = optional(string)
+        key_vault_certificate_id        = optional(string)
+        negotiate_client_certificate    = optional(bool)
+        ssl_keyvault_identity_client_id = optional(string)
+      })), [])
+      scm = optional(list(object({
+        host_name                       = string
+        certificate                     = optional(string)
+        certificate_password            = optional(string)
+        key_vault_certificate_id        = optional(string)
+        negotiate_client_certificate    = optional(bool)
+        ssl_keyvault_identity_client_id = optional(string)
+      })), [])
+    }))
+  }))
+
+  validation {
+    condition = alltrue([
+      for apim in values(var.api_managements) :
+      can(regex("^(Consumption|Developer|Basic|Standard|Premium|BasicV2|StandardV2|PremiumV2)_\\d+$", apim.sku_name))
+    ])
+    error_message = "sku_name must be Tier_Capacity, for example Developer_1 or Premium_2."
+  }
+
+  validation {
+    condition = alltrue([
+      for apim in values(var.api_managements) :
+      contains(["SystemAssigned", "UserAssigned", "SystemAssigned, UserAssigned"], apim.identity.type)
+    ])
+    error_message = "identity.type must be SystemAssigned, UserAssigned, or \"SystemAssigned, UserAssigned\"."
+  }
+
+  validation {
+    condition = alltrue([
+      for apim in values(var.api_managements) :
+      contains(["None", "External", "Internal"], apim.virtual_network_type)
+    ])
+    error_message = "virtual_network_type must be None, External, or Internal."
+  }
+
+  validation {
+    condition = alltrue([
+      for apim in values(var.api_managements) :
+      apim.virtual_network_type == "None" || apim.virtual_network_subnet_id != null
+    ])
+    error_message = "External and Internal virtual network modes need virtual_network_subnet_id."
+  }
+}
+
+variable "location" {
+  description = "The location the API Management instances are deployed to."
+  type        = string
+}
+
+variable "resource_group_id" {
+  description = "Resource id of the resource group to deploy into; the name is parsed from it, per the estate's pass-ids principle."
+  type        = string
+}
+
+variable "tags" {
+  description = "Tags applied to every instance."
+  type        = map(string)
+  default     = {}
+}
