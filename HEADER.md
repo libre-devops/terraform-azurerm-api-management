@@ -53,6 +53,19 @@ the instance this module creates is what fronts MCP servers and REST-as-MCP tool
   check warns when public access is disabled without vnet integration, which locks everything
   out.
 
+## Upgrading from 4.x
+
+Version 5 of this module requires azurerm `>= 5.0.0, < 6.0.0`. No input is renamed or removed, so a
+4.x call works unchanged. azurerm 5 removed the deprecated `enable_*` protocol and security flags
+and every `key_vault_id` hostname argument from `azurerm_api_management` and
+`azurerm_api_management_custom_domain`; the module already set their replacements
+(`http2_enabled`, the `*_enabled` security flags and `key_vault_certificate_id`) and never exposed
+the old names.
+
+azurerm 5 also registers no resource providers by default. The subscription needs
+`Microsoft.ApiManagement` registered; list it in the provider's `resource_providers_to_register`, as
+the examples do.
+
 ## Security scan exceptions
 
 CI runs a trivy config scan that gates on HIGH and CRITICAL findings. Waivers live in
