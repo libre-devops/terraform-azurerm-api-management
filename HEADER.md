@@ -49,9 +49,35 @@ the instance this module creates is what fronts MCP servers and REST-as-MCP tool
 - An APIM create takes 30 to 45 minutes; plan CI accordingly (the self-test here is an
   hour-scale run by nature). Deletes soft-delete the name: the examples' provider features set
   `purge_soft_delete_on_destroy = true` so repeated apply-destroy cycles do not collide.
-- The instance's `public_ip_addresses` output is what firewalled backends allow-list; an advisory
-  check warns when public access is disabled without vnet integration, which locks everything
-  out.
+- The instance's `public_ip_addresses` output is what firewalled backends allow-list.
+
+## Private access
+
+There are two private paths to an instance, and they do not mix on the classic tiers:
+
+- **Virtual network injection** (`virtual_network_type = "Internal"` with
+  `virtual_network_subnet_id`, Developer and Premium): the gateway gets a private address in your
+  subnet. Public network access stays enabled; Azure does not let an injected classic instance turn
+  it off, and the module refuses that combination at plan.
+- **A private endpoint** on the gateway sub-resource (Developer, Basic, Standard, Premium,
+  StandardV2, PremiumV2), created with the private-endpoint module. Only with one connected can
+  `public_network_access_enabled = false` lock the gateway to private traffic. Consumption and
+  BasicV2 have no private endpoints, so the module refuses `false` on them too.
+
+Azure refuses `public_network_access_enabled = false` when the instance is created, and
+Terraform cannot tell a create from an update, so the module cannot catch this at plan. Create the
+instance with the default `true`, connect the private endpoint, then set `false` in a later apply,
+for example:
+
+```hcl
+public_network_access_enabled = !var.private_endpoint_connected
+```
+
+A plan-time check was considered and dropped: it would warn on every plan of a correctly private
+instance, which teaches people to ignore warnings. Earlier releases had an advisory check that
+treated virtual network injection as the private path and warned on the one configuration that is
+actually valid (public access off with a private endpoint); the two plan-time refusals above
+replace it.
 
 ## Upgrading from 4.x
 

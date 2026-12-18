@@ -97,3 +97,85 @@ run "rejects_vnet_mode_without_a_subnet" {
 
   expect_failures = [var.api_managements]
 }
+
+run "public_access_can_be_off_with_a_private_endpoint" {
+  command = plan
+
+  variables {
+    api_managements = {
+      apim-ldo-uks-dev-003 = {
+        publisher_name                = "Libre DevOps"
+        publisher_email               = "craig@craigthacker.dev"
+        public_network_access_enabled = false
+      }
+
+      apim-ldo-uks-dev-004 = {
+        publisher_name                = "Libre DevOps"
+        publisher_email               = "craig@craigthacker.dev"
+        sku_name                      = "StandardV2_1"
+        virtual_network_type          = "External"
+        virtual_network_subnet_id     = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-t/providers/Microsoft.Network/virtualNetworks/vnet-t/subnets/snet-t"
+        public_network_access_enabled = false
+      }
+    }
+  }
+
+  assert {
+    condition = (
+      azurerm_api_management.this["apim-ldo-uks-dev-003"].public_network_access_enabled == false &&
+      azurerm_api_management.this["apim-ldo-uks-dev-004"].public_network_access_enabled == false
+    )
+    error_message = "A classic instance without injection, and a v2 instance with any network mode, can turn public access off (a private endpoint is the path in)."
+  }
+}
+
+run "public_access_defaults_on" {
+  command = plan
+
+  assert {
+    condition     = azurerm_api_management.this["apim-ldo-uks-dev-001"].public_network_access_enabled == true
+    error_message = "Public access defaults on: Azure refuses false when the instance is created."
+  }
+}
+
+run "rejects_public_access_off_on_consumption" {
+  command = plan
+
+  variables {
+    api_managements = {
+      bad = { publisher_name = "x", publisher_email = "x@example.test", sku_name = "Consumption_0", public_network_access_enabled = false }
+    }
+  }
+
+  expect_failures = [var.api_managements]
+}
+
+run "rejects_public_access_off_on_basic_v2" {
+  command = plan
+
+  variables {
+    api_managements = {
+      bad = { publisher_name = "x", publisher_email = "x@example.test", sku_name = "BasicV2_1", public_network_access_enabled = false }
+    }
+  }
+
+  expect_failures = [var.api_managements]
+}
+
+run "rejects_public_access_off_on_an_injected_classic_instance" {
+  command = plan
+
+  variables {
+    api_managements = {
+      bad = {
+        publisher_name                = "x"
+        publisher_email               = "x@example.test"
+        virtual_network_type          = "Internal"
+        virtual_network_subnet_id     = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-t/providers/Microsoft.Network/virtualNetworks/vnet-t/subnets/snet-t"
+        public_network_access_enabled = false
+      }
+    }
+  }
+
+  expect_failures = [var.api_managements]
+}

@@ -12,6 +12,13 @@ hostname_configuration block is deliberately not exposed, so there is exactly on
 
 sign_up, when enabled, requires its terms_of_service. delegation carries the portal sign-in and
 subscription delegation endpoints. additional_locations and zones only mean anything on Premium.
+
+public_network_access_enabled = false makes the gateway reachable only through a private endpoint
+(gateway sub-resource; this module creates none, use the private-endpoint module). Azure accepts it
+only on an existing instance that already has a private endpoint connected, so it must be true
+when the instance is created: create with true, connect the endpoint, then set false. Tiers
+without private endpoints (Consumption, BasicV2) and classic tiers injected into a virtual network
+cannot disable it at all, and are refused at plan.
 DESC
   type = map(object({
     publisher_name  = string
@@ -163,6 +170,25 @@ DESC
       apim.virtual_network_type == "None" || apim.virtual_network_subnet_id != null
     ])
     error_message = "External and Internal virtual network modes need virtual_network_subnet_id."
+  }
+
+  # Public network access can only be turned off once a private endpoint is connected, so a tier
+  # that cannot take one can never turn it off.
+  validation {
+    condition = alltrue([
+      for apim in values(var.api_managements) :
+      apim.public_network_access_enabled || !contains(["Consumption", "BasicV2"], split("_", apim.sku_name)[0])
+    ])
+    error_message = "Consumption and BasicV2 have no private endpoint support, so public_network_access_enabled cannot be false on them."
+  }
+
+  # Classic tiers take no private endpoint while injected into a virtual network (v2 tiers do).
+  validation {
+    condition = alltrue([
+      for apim in values(var.api_managements) :
+      apim.public_network_access_enabled || apim.virtual_network_type == "None" || contains(["StandardV2", "PremiumV2"], split("_", apim.sku_name)[0])
+    ])
+    error_message = "A classic-tier instance injected into a virtual network (virtual_network_type External or Internal) cannot take a private endpoint, so public_network_access_enabled cannot be false on it. Virtual network injection is the private path there: use Internal mode."
   }
 }
 
