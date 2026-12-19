@@ -74,6 +74,74 @@ run "custom_domains_ride_the_standalone_resource" {
   }
 }
 
+run "identity_none_gives_no_identity_block" {
+  command = plan
+
+  variables {
+    api_managements = {
+      apim-ldo-uks-dev-003 = { publisher_name = "x", publisher_email = "x@example.test", identity = { type = "None" } }
+    }
+  }
+
+  assert {
+    condition     = length(azurerm_api_management.this["apim-ldo-uks-dev-003"].identity) == 0
+    error_message = "identity = { type = \"None\" } should leave the instance with no identity block."
+  }
+}
+
+run "user_assigned_identity_passes_through" {
+  command = plan
+
+  variables {
+    api_managements = {
+      apim-ldo-uks-dev-003 = {
+        publisher_name  = "x"
+        publisher_email = "x@example.test"
+        identity = {
+          type         = "SystemAssigned, UserAssigned"
+          identity_ids = ["/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-t/providers/Microsoft.ManagedIdentity/userAssignedIdentities/id-ldo-uks-tst-001"]
+        }
+      }
+    }
+  }
+
+  assert {
+    condition     = azurerm_api_management.this["apim-ldo-uks-dev-003"].identity[0].type == "SystemAssigned, UserAssigned" && length(azurerm_api_management.this["apim-ldo-uks-dev-003"].identity[0].identity_ids) == 1
+    error_message = "A combined identity type and its identity_ids should pass through."
+  }
+}
+
+run "rejects_user_assigned_without_identity_ids" {
+  command = plan
+
+  variables {
+    api_managements = {
+      bad = { publisher_name = "x", publisher_email = "x@example.test", identity = { type = "UserAssigned" } }
+    }
+  }
+
+  expect_failures = [var.api_managements]
+}
+
+run "rejects_identity_ids_on_system_assigned" {
+  command = plan
+
+  variables {
+    api_managements = {
+      bad = {
+        publisher_name  = "x"
+        publisher_email = "x@example.test"
+        identity = {
+          type         = "SystemAssigned"
+          identity_ids = ["/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-t/providers/Microsoft.ManagedIdentity/userAssignedIdentities/id-ldo-uks-tst-001"]
+        }
+      }
+    }
+  }
+
+  expect_failures = [var.api_managements]
+}
+
 run "rejects_a_malformed_sku" {
   command = plan
 

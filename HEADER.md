@@ -12,13 +12,10 @@
   </a>
 </div>
 
-# Terraform AzureRM API Management
+# Terraform Azure API Management
 
-Azure API Management instances with cheap-and-secure defaults: **Developer_1 unless you say
-otherwise** (every capability, development pricing, no SLA), a system-assigned identity on by
-default, legacy protocols and weak ciphers explicitly off, and tenant access (the direct
-management API) off until asked for. The first layer of the estate's MCP gateway architecture:
-the instance this module creates is what fronts MCP servers and REST-as-MCP tools.
+Azure API Management instances as a map, Developer_1 by default, with a system-assigned identity,
+legacy protocols and weak ciphers off, and tenant access off.
 
 [![CI](https://github.com/libre-devops/terraform-azurerm-api-management/actions/workflows/ci.yml/badge.svg)](https://github.com/libre-devops/terraform-azurerm-api-management/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/libre-devops/terraform-azurerm-api-management?sort=semver&label=release)](https://github.com/libre-devops/terraform-azurerm-api-management/releases/latest)
@@ -26,6 +23,19 @@ the instance this module creates is what fronts MCP servers and REST-as-MCP tool
 [![License](https://img.shields.io/github/license/libre-devops/terraform-azurerm-api-management)](./LICENSE)
 
 ---
+
+## Overview
+
+Azure API Management instances with low-cost, secure defaults: **Developer_1 unless you say
+otherwise** (every capability, development pricing, no SLA), legacy protocols and weak ciphers
+explicitly off, and tenant access (the direct management API) off until asked for. An instance
+from this module is what fronts MCP servers and REST-as-MCP tools in the libre-devops MCP gateway
+modules.
+
+**Identity** is system-assigned unless `identity` is set. `identity = { type = "None" }` leaves an
+instance without one; `UserAssigned` and `"SystemAssigned, UserAssigned"` take `identity_ids`.
+`identity_principal_ids` maps each instance to its system-assigned principal id. A custom domain
+whose certificate comes from Key Vault needs an identity that can read it.
 
 ## Design decisions worth knowing
 
@@ -37,7 +47,7 @@ the instance this module creates is what fronts MCP servers and REST-as-MCP tool
   protocol and weak cipher off by default, so the secure state is visible in plan and state
   rather than implied by an absent block.
 - **Instances key by name** in a map, with the placement arguments (`resource_group_id`,
-  `location`, `tags`) at module level per the estate convention; the resource group name parses
+  `location`, `tags`) at module level per the libre-devops convention; the resource group name parses
   from its id.
 - **Premium surface is present but not defaulted**: `zones` and `additional_locations` type-check
   and pass through, they just cost money this module refuses to imply.
@@ -73,11 +83,16 @@ for example:
 public_network_access_enabled = !var.private_endpoint_connected
 ```
 
-A plan-time check was considered and dropped: it would warn on every plan of a correctly private
-instance, which teaches people to ignore warnings. Earlier releases had an advisory check that
-treated virtual network injection as the private path and warned on the one configuration that is
-actually valid (public access off with a private endpoint); the two plan-time refusals above
-replace it.
+## Upgrading from 5.1.x to 5.2.0
+
+The identity takes the same input shape as every other libre-devops module. The default does not
+change: an instance that leaves `identity` unset keeps its system-assigned identity, and the plan
+shows no change to it.
+
+- `identity = { type = "None" }` is new and leaves an instance with no identity.
+- `identity.type` is now required when `identity` is set, so `identity = {}`, which meant
+  SystemAssigned in 5.1.x, is now refused: leave `identity` unset instead.
+- 5.2.0 checks at plan time that `identity_ids` is set for a `UserAssigned` type and only then.
 
 ## Upgrading from 4.x
 

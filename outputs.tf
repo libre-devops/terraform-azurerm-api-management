@@ -19,7 +19,7 @@ output "gateway_urls" {
 }
 
 output "identity_principal_ids" {
-  description = "Map of instance name to the system-assigned identity's principal id (null when the instance is UserAssigned only)."
+  description = "Map of instance name to the system-assigned identity's principal id (null where it has none: identity None or UserAssigned only)."
   value       = { for k, r in azurerm_api_management.this : k => try(r.identity[0].principal_id, null) }
 }
 

@@ -19,9 +19,13 @@ resource "azurerm_api_management" "this" {
   virtual_network_type          = each.value.virtual_network_type
   zones                         = each.value.zones
 
-  identity {
-    type         = each.value.identity.type
-    identity_ids = length(each.value.identity.identity_ids) > 0 ? each.value.identity.identity_ids : null
+  dynamic "identity" {
+    for_each = local.identities[each.key] == null ? [] : [local.identities[each.key]]
+
+    content {
+      type         = identity.value.type
+      identity_ids = identity.value.identity_ids
+    }
   }
 
   protocols {

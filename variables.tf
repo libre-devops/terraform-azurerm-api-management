@@ -3,7 +3,8 @@ variable "api_managements" {
 API Management instances to create, keyed by instance name. The full azurerm_api_management
 surface, typed, with secure-and-cheap defaults: sku_name defaults to Developer_1 (the no-SLA
 development tier; every paid capability, none of the production cost), a system-assigned identity
-is on by default, tenant access (the direct management API) is off by default, and the security
+is on by default (identity = { type = "None" } for none; UserAssigned and
+"SystemAssigned, UserAssigned" take identity_ids), tenant access (the direct management API) is off by default, and the security
 object's legacy protocol and cipher toggles all default off.
 
 Custom hostnames are managed through the custom_domain object (the standalone custom-domain
@@ -39,10 +40,11 @@ DESC
     tenant_access_enabled         = optional(bool, false)
     sign_in_enabled               = optional(bool)
 
+    # Identity. Unset means SystemAssigned; type "None" means no identity.
     identity = optional(object({
-      type         = optional(string, "SystemAssigned")
-      identity_ids = optional(list(string), [])
-    }), {})
+      type         = string
+      identity_ids = optional(list(string))
+    }))
 
     security = optional(object({
       backend_ssl30_enabled                               = optional(bool, false)
@@ -151,9 +153,18 @@ DESC
   validation {
     condition = alltrue([
       for apim in values(var.api_managements) :
-      contains(["SystemAssigned", "UserAssigned", "SystemAssigned, UserAssigned"], apim.identity.type)
+      apim.identity == null || contains(["None", "SystemAssigned", "UserAssigned", "SystemAssigned, UserAssigned"], try(apim.identity.type, ""))
     ])
-    error_message = "identity.type must be SystemAssigned, UserAssigned, or \"SystemAssigned, UserAssigned\"."
+    error_message = "identity.type must be None, SystemAssigned, UserAssigned or \"SystemAssigned, UserAssigned\" (leave identity unset for SystemAssigned)."
+  }
+
+  validation {
+    condition = alltrue([
+      for apim in values(var.api_managements) : apim.identity == null ? true : (
+        strcontains(try(apim.identity.type, ""), "UserAssigned") ? length(coalesce(try(apim.identity.identity_ids, null), [])) > 0 : length(coalesce(try(apim.identity.identity_ids, null), [])) == 0
+      )
+    ])
+    error_message = "identity_ids is required for a UserAssigned identity type and not allowed for None or SystemAssigned."
   }
 
   validation {
