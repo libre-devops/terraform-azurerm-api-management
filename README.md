@@ -107,6 +107,26 @@ azurerm 5 also registers no resource providers by default. The subscription need
 `Microsoft.ApiManagement` registered; list it in the provider's `resource_providers_to_register`, as
 the examples do.
 
+## Terraform policy
+
+[`policies`](./policies) holds [Terraform policies](https://developer.hashicorp.com/terraform/policy) for
+the resources this module manages. In an HCP Terraform or Terraform Enterprise policy set they check
+every plan, whichever module or resource block a resource comes from.
+
+| Policy | Resource | What it asks for |
+|--------|----------|------------------|
+| `clients_use_tls12_or_newer` | `azurerm_api_management` | Set `frontend_ssl30_enabled`, `frontend_tls10_enabled` and `frontend_tls11_enabled` to false in security, so that clients connect with TLS 1.2 or newer. |
+| `backends_use_tls12_or_newer` | `azurerm_api_management` | Set `backend_ssl30_enabled`, `backend_tls10_enabled` and `backend_tls11_enabled` to false in security, so that the gateway calls backends with TLS 1.2 or newer. |
+| `weak_ciphers_off` | `azurerm_api_management` | Set `triple_des_ciphers_enabled` and every `tls_*_ciphers_enabled` argument in security to false, so that no connection uses an old, weaker cipher. Ignore this for one that an old client or backend still needs. |
+| `direct_management_api_off` | `azurerm_api_management` | Set enabled to false in `tenant_access` (`tenant_access_enabled` in the Libre DevOps module), because the direct management API bypasses Azure role-based access control and Microsoft has retired it. Ignore this while an old tool still needs that API. |
+
+They warn and never stop a run, and the module works the same without them. To use them, copy the
+folder at a release tag into the repository behind your policy set, and raise `enforcement_level` on
+the ones that should stop a run. They need Terraform 1.17 or later. `just policy` checks them with
+[`tfpolicy`](https://developer.hashicorp.com/terraform/policy/install), and the
+[Terraform policy standards](https://libredevops.org/docs/documents/terraform-policy-standards) say how
+they are written.
+
 ## Security scan exceptions
 
 CI runs a trivy config scan that gates on HIGH and CRITICAL findings. Waivers live in
